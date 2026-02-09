@@ -1,0 +1,92 @@
+# Starship Prompt — Cyber Neon
+
+format = """
+[](#0a0e14)\
+$os\
+$username\
+[](bg:#0d1117 fg:#0a0e14)\
+$directory\
+[](fg:#0d1117 bg:#151b25)\
+$git_branch\
+$git_status\
+[](fg:#151b25 bg:#1a2233)\
+$nodejs\
+$rust\
+$golang\
+$python\
+[](fg:#1a2233)\
+$line_break\
+$character"""
+
+palette = "cyberneon"
+
+[palettes.cyberneon]
+bg0 = "#0a0e14"
+bg1 = "#0d1117"
+bg2 = "#151b25"
+bg3 = "#1a2233"
+accent = "#00ffcc"
+green = "#39ff14"
+cyan = "#00e5ff"
+red = "#ff003c"
+text = "#c5d1de"
+dim = "#5c6a7a"
+
+[os]
+disabled = false
+style = "bg:bg0 fg:accent"
+
+[os.symbols]
+Arch = " "
+
+[username]
+show_always = false
+style_user = "bg:bg0 fg:accent"
+format = "[$user ]($style)"
+
+[directory]
+style = "bg:bg1 fg:accent"
+format = "[ $path ]($style)"
+truncation_length = 3
+truncation_symbol = ".../"
+
+[git_branch]
+symbol = " "
+style = "bg:bg2 fg:green"
+format = "[ $symbol$branch ]($style)"
+
+[git_status]
+style = "bg:bg2 fg:red"
+format = "[$all_status$ahead_behind ]($style)"
+
+[nodejs]
+symbol = " "
+style = "bg:bg3 fg:green"
+format = "[ $symbol$version ]($style)"
+
+[rust]
+symbol = " "
+style = "bg:bg3 fg:red"
+format = "[ $symbol$version ]($style)"
+
+[golang]
+symbol = " "
+style = "bg:bg3 fg:cyan"
+format = "[ $symbol$version ]($style)"
+
+[python]
+symbol = " "
+style = "bg:bg3 fg:cyan"
+format = "[ $symbol$version ]($style)"
+
+[character]
+success_symbol = "[](#00ffcc)"
+error_symbol = "[](#ff003c)"
+
+[line_break]
+disabled = false
+
+[cmd_duration]
+min_time = 2000
+format = "[ $duration]($style) "
+style = "dim"

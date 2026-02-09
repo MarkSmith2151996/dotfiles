@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# ╔══════════════════════════════════════════════════╗
+# ║  themeswitch — Apply rice colors everywhere       ║
+# ║  Usage: themeswitch [colors.conf path]            ║
+# ╚══════════════════════════════════════════════════╝
+
+set -uo pipefail
+
+COLORS_FILE="${1:-$HOME/.config/rice/colors.conf}"
+TEMPLATES_DIR="$HOME/.config/rice/templates"
+GENERATED_DIR="$HOME/.config/rice/generated"
+
+CYAN='\033[0;36m'
+GREEN='\033[0;32m'
+DIM='\033[2m'
+BOLD='\033[1m'
+NC='\033[0m'
+
+if [ ! -f "$COLORS_FILE" ]; then
+    echo -e "\033[0;31mError:\033[0m Colors file not found: $COLORS_FILE"
+    exit 1
+fi
+
+if [ ! -d "$TEMPLATES_DIR" ]; then
+    echo -e "\033[0;31mError:\033[0m Templates directory not found: $TEMPLATES_DIR"
+    exit 1
+fi
+
+echo -e "${BOLD}themeswitch${NC} — applying colors from ${DIM}$COLORS_FILE${NC}"
+echo ""
+
+# ── Parse colors.conf ─────────────────────────────────
+declare -A colors
+while IFS='=' read -r key value; do
+    # Skip comments and empty lines
+    [[ "$key" =~ ^[[:space:]]*# ]] && continue
+    [[ -z "$key" ]] && continue
+    key=$(echo "$key" | xargs)
+    value=$(echo "$value" | xargs)
+    [[ -z "$key" || -z "$value" ]] && continue
+    colors["$key"]="$value"
+done < "$COLORS_FILE"
+
+# Create stripped variants (without #) for tools that need bare hex
+for key in "${!colors[@]}"; do
+    if [[ "${colors[$key]}" == \#* ]]; then
+        colors["${key}_stripped"]="${colors[$key]#\#}"
+    fi
+done
+
+echo -e "  ${GREEN}✓${NC} Parsed ${#colors[@]} color values"
+
+# ── Render templates ──────────────────────────────────
+mkdir -p "$GENERATED_DIR"
+rendered=0
+
+for template in "$TEMPLATES_DIR"/*.template; do
+    [ -f "$template" ] || continue
+    filename=$(basename "$template" .template)
+    output="$GENERATED_DIR/$filename"
+    content=$(cat "$template")
+
+    for key in "${!colors[@]}"; do
+        content="${content//\{\{$key\}\}/${colors[$key]}}"
+    done
+
+    echo "$content" > "$output"
+    ((rendered++))
+    echo -e "  ${GREEN}✓${NC} Rendered ${DIM}$filename${NC}"
+done
+
+echo ""
+
+# ── Deploy to target locations ────────────────────────
+deploy() {
+    local src="$1" dst="$2" name="$3"
+    if [ -f "$src" ]; then
+        mkdir -p "$(dirname "$dst")"
+        cp "$src" "$dst"
+        echo -e "  ${CYAN}→${NC} $name"
+    fi
+}
+
+echo -e "${BOLD}Deploying...${NC}"
+deploy "$GENERATED_DIR/hyprland.conf"      "$HOME/.config/hypr/colors.conf"       "Hyprland colors"
+deploy "$GENERATED_DIR/waybar-colors.css"  "$HOME/.config/waybar/colors.css"      "Waybar colors"
+deploy "$GENERATED_DIR/kitty-theme.conf"   "$HOME/.config/kitty/theme.conf"       "Kitty theme"
+deploy "$GENERATED_DIR/rofi-colors.rasi"   "$HOME/.config/rofi/colors.rasi"       "Rofi colors"
+deploy "$GENERATED_DIR/dunstrc"            "$HOME/.config/dunst/dunstrc"          "Dunst config"
+deploy "$GENERATED_DIR/yazi-theme.toml"    "$HOME/.config/yazi/theme.toml"        "Yazi theme"
+
+echo ""
+
+# ── Reload running services ──────────────────────────
+echo -e "${BOLD}Reloading...${NC}"
+
+if pgrep -x Hyprland &>/dev/null; then
+    hyprctl reload &>/dev/null
+    echo -e "  ${GREEN}✓${NC} Hyprland reloaded"
+fi
+
+if pgrep -x waybar &>/dev/null; then
+    killall -q waybar
+    sleep 0.3
+    waybar &disown 2>/dev/null
+    echo -e "  ${GREEN}✓${NC} Waybar restarted"
+fi
+
+if pgrep -x dunst &>/dev/null; then
+    killall -q dunst
+    sleep 0.2
+    dunst &disown 2>/dev/null
+    echo -e "  ${GREEN}✓${NC} Dunst restarted"
+fi
+
+if pgrep -x kitty &>/dev/null; then
+    kitty @ set-colors --all "$HOME/.config/kitty/theme.conf" 2>/dev/null && \
+        echo -e "  ${GREEN}✓${NC} Kitty colors updated" || true
+fi
+
+echo ""
+echo -e "${GREEN}Theme applied!${NC} ($rendered templates rendered)"

@@ -1,0 +1,113 @@
+@import "colors.css";
+
+* {
+    font-family: "JetBrains Mono Nerd Font", "Inter", sans-serif;
+    font-size: 13px;
+    min-height: 0;
+}
+
+window#waybar {
+    background: alpha(@bg, 0.82);
+    color: @text;
+    border-bottom: 2px solid alpha(@accent, 0.4);
+    border-radius: 10px;
+}
+
+tooltip {
+    background: @surface;
+    border: 1px solid @accent;
+    border-radius: 8px;
+    color: @text;
+}
+
+#workspaces button {
+    padding: 0 8px;
+    color: @text_dim;
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    margin: 3px 2px;
+    transition: all 0.2s ease;
+}
+
+#workspaces button.active {
+    color: @bg;
+    background: @accent;
+    box-shadow: 0 0 8px alpha(@accent, 0.5);
+}
+
+#workspaces button:hover {
+    color: @accent;
+    background: alpha(@accent, 0.15);
+    box-shadow: 0 0 4px alpha(@accent, 0.3);
+}
+
+#window {
+    padding: 0 12px;
+    color: @text_dim;
+    font-style: italic;
+}
+
+#clock {
+    padding: 0 12px;
+    color: @accent;
+    font-weight: bold;
+    text-shadow: 0 0 6px alpha(@accent, 0.4);
+}
+
+#pulseaudio {
+    padding: 0 10px;
+    color: @cyan;
+}
+
+#pulseaudio.muted {
+    color: @red;
+}
+
+#backlight {
+    padding: 0 10px;
+    color: @yellow;
+}
+
+#network {
+    padding: 0 10px;
+    color: @green;
+}
+
+#network.disconnected {
+    color: @red;
+}
+
+#battery {
+    padding: 0 10px;
+    color: @green;
+}
+
+#battery.warning {
+    color: @yellow;
+}
+
+#battery.critical {
+    color: @red;
+    animation: blink 1s infinite;
+}
+
+@keyframes blink {
+    50% { opacity: 0.5; }
+}
+
+#tray {
+    padding: 0 8px;
+}
+
+#custom-power {
+    padding: 0 12px;
+    color: @red;
+    font-size: 16px;
+}
+
+#custom-power:hover {
+    color: @bg;
+    background: @red;
+    border-radius: 6px;
+}
