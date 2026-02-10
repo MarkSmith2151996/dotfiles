@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# ╔══════════════════════════════════════════════════╗
+# ║  rofi-theme-picker — Rofi script mode for        ║
+# ║  theme switching. Use with:                       ║
+# ║  rofi -show themes -modi "themes:rofi-theme-picker" ║
+# ╚══════════════════════════════════════════════════╝
+
+PRESETS_DIR="$HOME/.config/rice/presets"
+CURRENT_FILE="$HOME/.config/rice/current"
+
+current=""
+[ -f "$CURRENT_FILE" ] && current=$(cat "$CURRENT_FILE")
+
+if [ -z "${1:-}" ]; then
+    # No argument: list themes for Rofi
+    for preset in "$PRESETS_DIR"/*.conf; do
+        [ -f "$preset" ] || continue
+        id=$(basename "$preset" .conf)
+        name=$(grep -m1 '^# theme_name=' "$preset" | cut -d= -f2-)
+        accent=$(grep -m1 '^accent=' "$preset" | cut -d= -f2-)
+        [ -z "$name" ] && name="$id"
+
+        if [ "$id" = "$current" ]; then
+            echo -e "$name ($id) ● active\0icon\x1fcolor-picker"
+        else
+            echo -e "$name ($id)\0icon\x1fcolor-picker"
+        fi
+    done
+else
+    # Argument received: extract theme id and switch
+    selected="$1"
+    # Extract the id from "Name (id)" or "Name (id) ● active"
+    theme_id=$(echo "$selected" | grep -oP '\(\K[^)]+')
+
+    if [ -n "$theme_id" ] && [ -f "$PRESETS_DIR/$theme_id.conf" ]; then
+        # Run themeswitch in background so Rofi closes immediately
+        nohup themeswitch "$theme_id" &>/dev/null &
+    fi
+fi

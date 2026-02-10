@@ -1,0 +1,41 @@
+# Zathura — Managed by themeswitch
+
+set default-bg "{{bg}}"
+set default-fg "{{text}}"
+
+set statusbar-bg "{{surface}}"
+set statusbar-fg "{{text}}"
+
+set inputbar-bg "{{surface}}"
+set inputbar-fg "{{text}}"
+
+set notification-bg "{{surface}}"
+set notification-fg "{{text}}"
+set notification-error-bg "{{surface}}"
+set notification-error-fg "{{red}}"
+set notification-warning-bg "{{surface}}"
+set notification-warning-fg "{{yellow}}"
+
+set highlight-color "{{accent}}"
+set highlight-active-color "{{green}}"
+
+set completion-bg "{{surface}}"
+set completion-fg "{{text}}"
+set completion-group-bg "{{surface_light}}"
+set completion-group-fg "{{text_bright}}"
+set completion-highlight-bg "{{accent}}"
+set completion-highlight-fg "{{bg_dark}}"
+
+set index-bg "{{surface}}"
+set index-fg "{{text}}"
+set index-active-bg "{{accent}}"
+set index-active-fg "{{bg_dark}}"
+
+set recolor-darkcolor "{{text}}"
+set recolor-lightcolor "{{bg}}"
+set recolor true
+set recolor-keephue true
+set recolor-reverse-video true
+
+set render-loading-bg "{{bg}}"
+set render-loading-fg "{{accent}}"

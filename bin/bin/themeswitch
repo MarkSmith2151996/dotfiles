@@ -1,77 +1,183 @@
 #!/usr/bin/env bash
 # ╔══════════════════════════════════════════════════╗
-# ║  themeswitch — Apply rice colors everywhere       ║
-# ║  Usage: themeswitch [colors.conf path]            ║
+# ║  themeswitch — Universal theme switching system  ║
+# ║  Usage: themeswitch [<name>|list|current]        ║
 # ╚══════════════════════════════════════════════════╝
 
 set -uo pipefail
 
-COLORS_FILE="${1:-$HOME/.config/rice/colors.conf}"
-TEMPLATES_DIR="$HOME/.config/rice/templates"
-GENERATED_DIR="$HOME/.config/rice/generated"
+# ── Paths ───────────────────────────────────────────
+RICE_DIR="$HOME/.config/rice"
+COLORS_FILE="$RICE_DIR/colors.conf"
+TEMPLATES_DIR="$RICE_DIR/templates"
+GENERATED_DIR="$RICE_DIR/generated"
+PRESETS_DIR="$RICE_DIR/presets"
+CURRENT_FILE="$RICE_DIR/current"
+WALLPAPERS_CONF="$RICE_DIR/wallpapers.conf"
 
+# ── Colors ──────────────────────────────────────────
 CYAN='\033[0;36m'
 GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+RED='\033[0;31m'
 DIM='\033[2m'
 BOLD='\033[1m'
 NC='\033[0m'
 
-if [ ! -f "$COLORS_FILE" ]; then
-    echo -e "\033[0;31mError:\033[0m Colors file not found: $COLORS_FILE"
-    exit 1
-fi
+# ── Subcommand: list ────────────────────────────────
+cmd_list() {
+    local current=""
+    [ -f "$CURRENT_FILE" ] && current=$(cat "$CURRENT_FILE")
 
-if [ ! -d "$TEMPLATES_DIR" ]; then
-    echo -e "\033[0;31mError:\033[0m Templates directory not found: $TEMPLATES_DIR"
-    exit 1
-fi
+    echo -e "${BOLD}Available themes:${NC}"
+    for preset in "$PRESETS_DIR"/*.conf; do
+        [ -f "$preset" ] || continue
+        local id
+        id=$(basename "$preset" .conf)
+        local name=""
+        name=$(grep -m1 '^# theme_name=' "$preset" | cut -d= -f2-)
+        [ -z "$name" ] && name="$id"
 
-echo -e "${BOLD}themeswitch${NC} — applying colors from ${DIM}$COLORS_FILE${NC}"
-echo ""
+        if [ "$id" = "$current" ]; then
+            echo -e "  ${GREEN}●${NC} ${BOLD}$name${NC} ${DIM}($id)${NC} ${GREEN}← active${NC}"
+        else
+            echo -e "  ${DIM}○${NC} $name ${DIM}($id)${NC}"
+        fi
+    done
+}
 
-# ── Parse colors.conf ─────────────────────────────────
-declare -A colors
-while IFS='=' read -r key value; do
-    # Skip comments and empty lines
-    [[ "$key" =~ ^[[:space:]]*# ]] && continue
-    [[ -z "$key" ]] && continue
-    key=$(echo "$key" | xargs)
-    value=$(echo "$value" | xargs)
-    [[ -z "$key" || -z "$value" ]] && continue
-    colors["$key"]="$value"
-done < "$COLORS_FILE"
-
-# Create stripped variants (without #) for tools that need bare hex
-for key in "${!colors[@]}"; do
-    if [[ "${colors[$key]}" == \#* ]]; then
-        colors["${key}_stripped"]="${colors[$key]#\#}"
+# ── Subcommand: current ────────────────────────────
+cmd_current() {
+    if [ -f "$CURRENT_FILE" ]; then
+        local id name
+        id=$(cat "$CURRENT_FILE")
+        if [ -f "$PRESETS_DIR/$id.conf" ]; then
+            name=$(grep -m1 '^# theme_name=' "$PRESETS_DIR/$id.conf" | cut -d= -f2-)
+            echo "${name:-$id}"
+        else
+            echo "$id"
+        fi
+    else
+        echo "unknown"
     fi
-done
+}
 
-echo -e "  ${GREEN}✓${NC} Parsed ${#colors[@]} color values"
+# ── Switch to preset ───────────────────────────────
+switch_preset() {
+    local preset_id="$1"
+    local preset_file="$PRESETS_DIR/$preset_id.conf"
 
-# ── Render templates ──────────────────────────────────
-mkdir -p "$GENERATED_DIR"
-rendered=0
+    if [ ! -f "$preset_file" ]; then
+        echo -e "${RED}Error:${NC} Preset not found: $preset_id"
+        echo -e "Run ${DIM}themeswitch list${NC} to see available themes."
+        exit 1
+    fi
 
-for template in "$TEMPLATES_DIR"/*.template; do
-    [ -f "$template" ] || continue
-    filename=$(basename "$template" .template)
-    output="$GENERATED_DIR/$filename"
-    content=$(cat "$template")
+    local theme_name
+    theme_name=$(grep -m1 '^# theme_name=' "$preset_file" | cut -d= -f2-)
+    [ -z "$theme_name" ] && theme_name="$preset_id"
 
+    echo -e "${BOLD}themeswitch${NC} — switching to ${CYAN}$theme_name${NC}"
+    echo ""
+
+    # Copy preset to colors.conf
+    cp "$preset_file" "$COLORS_FILE"
+    echo "$preset_id" > "$CURRENT_FILE"
+    echo -e "  ${GREEN}✓${NC} Loaded preset ${DIM}$preset_id${NC}"
+
+    # Update wallpaper symlink
+    update_wallpaper "$preset_id"
+}
+
+# ── Update wallpaper ────────────────────────────────
+update_wallpaper() {
+    local preset_id="$1"
+    local wp_path=""
+
+    if [ -f "$WALLPAPERS_CONF" ]; then
+        wp_path=$(grep "^${preset_id}=" "$WALLPAPERS_CONF" | cut -d= -f2-)
+        wp_path="${wp_path/#\~/$HOME}"
+    fi
+
+    if [ -n "$wp_path" ] && [ -f "$wp_path" ]; then
+        cp "$wp_path" "$HOME/wallpapers/current.png"
+        echo -e "  ${GREEN}✓${NC} Wallpaper updated"
+
+        # Apply to Hyprland via hyprpaper
+        if pgrep -x hyprpaper &>/dev/null; then
+            hyprctl hyprpaper preload "$HOME/wallpapers/current.png" &>/dev/null
+            hyprctl hyprpaper wallpaper ",$HOME/wallpapers/current.png" &>/dev/null
+        fi
+
+        # Apply to Plasma
+        if pgrep -x plasmashell &>/dev/null && command -v plasma-apply-wallpaperimage &>/dev/null; then
+            plasma-apply-wallpaperimage "$wp_path" &>/dev/null
+        fi
+    else
+        echo -e "  ${DIM}…${NC} No wallpaper mapped for ${DIM}$preset_id${NC}"
+    fi
+}
+
+# ── Parse colors.conf ──────────────────────────────
+parse_colors() {
+    declare -gA colors
+    while IFS='=' read -r key value; do
+        [[ "$key" =~ ^[[:space:]]*# ]] && continue
+        [[ -z "$key" ]] && continue
+        key=$(echo "$key" | xargs)
+        value=$(echo "$value" | xargs)
+        [[ -z "$key" || -z "$value" ]] && continue
+        colors["$key"]="$value"
+    done < "$COLORS_FILE"
+
+    # Stripped hex variants (without #)
     for key in "${!colors[@]}"; do
-        content="${content//\{\{$key\}\}/${colors[$key]}}"
+        if [[ "${colors[$key]}" == \#* ]]; then
+            colors["${key}_stripped"]="${colors[$key]#\#}"
+        fi
     done
 
-    echo "$content" > "$output"
-    ((rendered++))
-    echo -e "  ${GREEN}✓${NC} Rendered ${DIM}$filename${NC}"
-done
+    # RGB decimal variants (R,G,B) for KDE
+    for key in "${!colors[@]}"; do
+        if [[ "${colors[$key]}" == \#* ]]; then
+            local hex="${colors[$key]#\#}"
+            local r=$((16#${hex:0:2}))
+            local g=$((16#${hex:2:2}))
+            local b=$((16#${hex:4:2}))
+            colors["${key}_rgb"]="$r,$g,$b"
+        fi
+    done
 
-echo ""
+    echo -e "  ${GREEN}✓${NC} Parsed ${#colors[@]} color values"
+}
 
-# ── Deploy to target locations ────────────────────────
+# ── Render templates ───────────────────────────────
+render_templates() {
+    mkdir -p "$GENERATED_DIR"
+    local rendered=0
+
+    for template in "$TEMPLATES_DIR"/*.template; do
+        [ -f "$template" ] || continue
+        local filename
+        filename=$(basename "$template" .template)
+        local output="$GENERATED_DIR/$filename"
+        local content
+        content=$(cat "$template")
+
+        for key in "${!colors[@]}"; do
+            content="${content//\{\{$key\}\}/${colors[$key]}}"
+        done
+
+        echo "$content" > "$output"
+        ((rendered++))
+        echo -e "  ${GREEN}✓${NC} Rendered ${DIM}$filename${NC}"
+    done
+
+    echo ""
+    echo -e "${BOLD}$rendered${NC} templates rendered"
+}
+
+# ── Deploy helper ──────────────────────────────────
 deploy() {
     local src="$1" dst="$2" name="$3"
     if [ -f "$src" ]; then
@@ -81,42 +187,259 @@ deploy() {
     fi
 }
 
-echo -e "${BOLD}Deploying...${NC}"
-deploy "$GENERATED_DIR/hyprland.conf"      "$HOME/.config/hypr/colors.conf"       "Hyprland colors"
-deploy "$GENERATED_DIR/waybar-colors.css"  "$HOME/.config/waybar/colors.css"      "Waybar colors"
-deploy "$GENERATED_DIR/kitty-theme.conf"   "$HOME/.config/kitty/theme.conf"       "Kitty theme"
-deploy "$GENERATED_DIR/rofi-colors.rasi"   "$HOME/.config/rofi/colors.rasi"       "Rofi colors"
-deploy "$GENERATED_DIR/dunstrc"            "$HOME/.config/dunst/dunstrc"          "Dunst config"
-deploy "$GENERATED_DIR/yazi-theme.toml"    "$HOME/.config/yazi/theme.toml"        "Yazi theme"
+# ── Deploy all configs ─────────────────────────────
+deploy_configs() {
+    echo ""
+    echo -e "${BOLD}Deploying...${NC}"
 
-echo ""
+    # Original 8 targets
+    deploy "$GENERATED_DIR/hyprland.conf"      "$HOME/.config/hypr/colors.conf"       "Hyprland colors"
+    deploy "$GENERATED_DIR/waybar-colors.css"  "$HOME/.config/waybar/colors.css"      "Waybar colors"
+    deploy "$GENERATED_DIR/kitty-theme.conf"   "$HOME/.config/kitty/theme.conf"       "Kitty theme"
+    deploy "$GENERATED_DIR/rofi-colors.rasi"   "$HOME/.config/rofi/colors.rasi"       "Rofi colors"
+    deploy "$GENERATED_DIR/dunstrc"            "$HOME/.config/dunst/dunstrc"          "Dunst config"
+    deploy "$GENERATED_DIR/ags-style.scss"     "$HOME/.config/ags/style.scss"         "AGS notifications style"
+    deploy "$GENERATED_DIR/yazi-theme.toml"    "$HOME/.config/yazi/theme.toml"        "Yazi theme"
 
-# ── Reload running services ──────────────────────────
-echo -e "${BOLD}Reloading...${NC}"
+    # New targets
+    deploy "$GENERATED_DIR/starship.toml"      "$HOME/.config/starship.toml"          "Starship prompt"
+    deploy "$GENERATED_DIR/btop-theme.conf"    "$HOME/.config/btop/themes/rice.theme" "btop theme"
+    deploy "$GENERATED_DIR/zathurarc"          "$HOME/.config/zathura/zathurarc"      "Zathura colors"
+    deploy "$GENERATED_DIR/hyprlock.conf"      "$HOME/.config/hypr/hyprlock.conf"     "Hyprlock config"
 
-if pgrep -x Hyprland &>/dev/null; then
-    hyprctl reload &>/dev/null
-    echo -e "  ${GREEN}✓${NC} Hyprland reloaded"
-fi
+    # GTK CSS → both GTK3 and GTK4
+    deploy "$GENERATED_DIR/gtk.css"            "$HOME/.config/gtk-3.0/gtk.css"        "GTK3 colors"
+    deploy "$GENERATED_DIR/gtk.css"            "$HOME/.config/gtk-4.0/gtk.css"        "GTK4 colors"
 
-if pgrep -x waybar &>/dev/null; then
-    killall -q waybar
-    sleep 0.3
-    waybar &disown 2>/dev/null
-    echo -e "  ${GREEN}✓${NC} Waybar restarted"
-fi
+    # KDE Plasma integration
+    deploy_kde
 
-if pgrep -x dunst &>/dev/null; then
-    killall -q dunst
-    sleep 0.2
-    dunst &disown 2>/dev/null
-    echo -e "  ${GREEN}✓${NC} Dunst restarted"
-fi
+    # Kvantum
+    deploy_kvantum
 
-if pgrep -x kitty &>/dev/null; then
-    kitty @ set-colors --all "$HOME/.config/kitty/theme.conf" 2>/dev/null && \
-        echo -e "  ${GREEN}✓${NC} Kitty colors updated" || true
-fi
+    # GTK settings.ini
+    deploy_gtk_settings
+}
 
-echo ""
-echo -e "${GREEN}Theme applied!${NC} ($rendered templates rendered)"
+# ── KDE Plasma deploy ─────────────────────────────
+deploy_kde() {
+    local kde_id="${colors[kde_scheme_id]:-Rice}"
+
+    if command -v plasma-apply-colorscheme &>/dev/null; then
+        deploy "$GENERATED_DIR/kde-colorscheme.colors" \
+               "$HOME/.local/share/color-schemes/${kde_id}.colors" \
+               "KDE color scheme ($kde_id)"
+        deploy "$GENERATED_DIR/kde-colorscheme.colors" \
+               "$HOME/.local/share/plasma/desktoptheme/Rice/colors" \
+               "Rice desktop theme colors"
+    fi
+}
+
+# ── Kvantum deploy ─────────────────────────────────
+deploy_kvantum() {
+    if [ -f "$GENERATED_DIR/kvantum.kvconfig" ]; then
+        mkdir -p "$HOME/.config/Kvantum/Rice"
+        deploy "$GENERATED_DIR/kvantum.kvconfig" \
+               "$HOME/.config/Kvantum/Rice/Rice.kvconfig" \
+               "Kvantum theme"
+
+        # Copy the structural SVG if it exists from CyberNeon (only needed once)
+        if [ ! -f "$HOME/.config/Kvantum/Rice/Rice.svg" ]; then
+            if [ -f "$HOME/.config/Kvantum/CyberNeon/CyberNeon.svg" ]; then
+                cp "$HOME/.config/Kvantum/CyberNeon/CyberNeon.svg" \
+                   "$HOME/.config/Kvantum/Rice/Rice.svg"
+                echo -e "  ${CYAN}→${NC} Kvantum SVG (copied from CyberNeon)"
+            fi
+        fi
+    fi
+}
+
+# ── GTK settings.ini ──────────────────────────────
+deploy_gtk_settings() {
+    local gtk_settings="[Settings]
+gtk-theme-name=Breeze-Dark
+gtk-icon-theme-name=Papirus-Dark
+gtk-cursor-theme-name=Bibata-Modern-Ice
+gtk-cursor-theme-size=24
+gtk-font-name=Noto Sans 10
+gtk-application-prefer-dark-theme=true"
+
+    for dir in "$HOME/.config/gtk-3.0" "$HOME/.config/gtk-4.0"; do
+        mkdir -p "$dir"
+        echo "$gtk_settings" > "$dir/settings.ini"
+    done
+    echo -e "  ${CYAN}→${NC} GTK settings.ini (Breeze-Dark + Papirus-Dark)"
+}
+
+# ── Reload running services ────────────────────────
+reload_services() {
+    echo ""
+    echo -e "${BOLD}Reloading...${NC}"
+
+    if pgrep -x Hyprland &>/dev/null; then
+        hyprctl reload &>/dev/null
+        echo -e "  ${GREEN}✓${NC} Hyprland reloaded"
+    fi
+
+    if pgrep -x waybar &>/dev/null; then
+        killall -q waybar
+        sleep 0.3
+        waybar &disown 2>/dev/null
+        echo -e "  ${GREEN}✓${NC} Waybar restarted"
+    fi
+
+    if pgrep -f "ags run" &>/dev/null; then
+        ags quit 2>/dev/null
+        sleep 0.3
+        ags run ~/.config/ags/app.tsx &disown 2>/dev/null
+        echo -e "  ${GREEN}✓${NC} AGS notifications restarted"
+    elif pgrep -x dunst &>/dev/null; then
+        killall -q dunst
+        sleep 0.2
+        dunst &disown 2>/dev/null
+        echo -e "  ${GREEN}✓${NC} Dunst restarted"
+    fi
+
+    if pgrep -x kitty &>/dev/null; then
+        kitty @ set-colors --all "$HOME/.config/kitty/theme.conf" 2>/dev/null && \
+            echo -e "  ${GREEN}✓${NC} Kitty colors updated" || true
+    fi
+
+    # KDE Plasma
+    if pgrep -x plasmashell &>/dev/null; then
+        local kde_id="${colors[kde_scheme_id]:-Rice}"
+        plasma-apply-colorscheme "$kde_id" &>/dev/null
+        plasma-apply-desktoptheme Rice &>/dev/null
+        echo -e "  ${GREEN}✓${NC} KDE Plasma updated ($kde_id + Rice theme)"
+    fi
+
+    # Kvantum
+    if command -v kvantummanager &>/dev/null; then
+        kvantummanager --set Rice &>/dev/null
+        echo -e "  ${GREEN}✓${NC} Kvantum set to Rice"
+    fi
+}
+
+# ── Context system integration ─────────────────────
+update_context() {
+    local theme_id="$1"
+    local theme_name="$2"
+    local context_dir="$HOME/.claude-context/rice"
+    mkdir -p "$context_dir"
+
+    cat > "$context_dir/theme.md" <<EOF
+# Theme (single source of truth)
+
+## Active Theme: $theme_name ($theme_id)
+Last switched: $(date '+%Y-%m-%d %H:%M')
+
+## Colors
+bg: ${colors[bg]} | bg_dark: ${colors[bg_dark]} | surface: ${colors[surface]}
+text: ${colors[text]} | text_dim: ${colors[text_dim]} | text_bright: ${colors[text_bright]}
+accent: ${colors[accent]} | green: ${colors[green]} | red: ${colors[red]} | cyan: ${colors[cyan]}
+magenta: ${colors[magenta]} | yellow: ${colors[yellow]} | orange: ${colors[orange]} | blue: ${colors[blue]}
+
+## Fonts
+Mono: JetBrains Mono Nerd Font | UI: Noto Sans | Display: Noto Sans
+
+## Wallpaper
+Path: ~/wallpapers/current.png
+
+## Managed Apps
+Hyprland, Waybar, Kitty, Rofi, Dunst, AGS, Yazi, Starship, btop, Zathura, GTK3/4, Hyprlock, KDE Plasma, Kvantum
+EOF
+    echo -e "  ${GREEN}✓${NC} Updated ${DIM}rice/theme.md${NC}"
+}
+
+update_config_md() {
+    local theme_id="$1"
+    local theme_name="$2"
+    local config_file="$HOME/.claude-context/rice/config.md"
+
+    if [ -f "$config_file" ]; then
+        # Update the Scheme line in the Theme Engine section
+        if grep -q '^- \*\*Scheme\*\*:' "$config_file"; then
+            sed -i "s|^- \*\*Scheme\*\*:.*|- **Scheme**: $theme_name (dark bg ${colors[bg]}, accent ${colors[accent]}, green ${colors[green]})|" "$config_file"
+            echo -e "  ${GREEN}✓${NC} Updated ${DIM}rice/config.md${NC}"
+        fi
+    fi
+}
+
+log_session() {
+    local theme_name="$1"
+    local session_dir="$HOME/projects/Linux Mine/docs/sessions"
+    local session_file="$session_dir/$(date '+%Y-%m-%d').md"
+    mkdir -p "$session_dir"
+
+    cat >> "$session_file" <<EOF
+
+### $(date '+%H:%M') — Theme switch: $theme_name
+**What**: Switched desktop theme to $theme_name
+**Why**: User-initiated theme change
+**Result**: All templates re-rendered, configs deployed
+**Next**: n/a
+EOF
+    echo -e "  ${GREEN}✓${NC} Logged to ${DIM}sessions/$(date '+%Y-%m-%d').md${NC}"
+}
+
+# ── Apply current theme ────────────────────────────
+apply_theme() {
+    if [ ! -f "$COLORS_FILE" ]; then
+        echo -e "${RED}Error:${NC} Colors file not found: $COLORS_FILE"
+        exit 1
+    fi
+
+    if [ ! -d "$TEMPLATES_DIR" ]; then
+        echo -e "${RED}Error:${NC} Templates directory not found: $TEMPLATES_DIR"
+        exit 1
+    fi
+
+    # Get current theme info
+    local theme_id="unknown"
+    local theme_name="Unknown"
+    if [ -f "$CURRENT_FILE" ]; then
+        theme_id=$(cat "$CURRENT_FILE")
+        if [ -f "$PRESETS_DIR/$theme_id.conf" ]; then
+            theme_name=$(grep -m1 '^# theme_name=' "$PRESETS_DIR/$theme_id.conf" | cut -d= -f2-)
+        fi
+    fi
+    [ -z "$theme_name" ] && theme_name="$theme_id"
+
+    echo -e "${BOLD}themeswitch${NC} — applying ${CYAN}$theme_name${NC} from ${DIM}$COLORS_FILE${NC}"
+    echo ""
+
+    parse_colors
+    echo ""
+    render_templates
+    deploy_configs
+    reload_services
+
+    # Context system updates
+    echo ""
+    echo -e "${BOLD}Updating context...${NC}"
+    update_context "$theme_id" "$theme_name"
+    update_config_md "$theme_id" "$theme_name"
+    log_session "$theme_name"
+
+    echo ""
+    echo -e "${GREEN}Theme applied!${NC} ${BOLD}$theme_name${NC}"
+}
+
+# ── Main ───────────────────────────────────────────
+case "${1:-}" in
+    list)
+        cmd_list
+        ;;
+    current)
+        cmd_current
+        ;;
+    "")
+        # No args: re-apply current theme
+        apply_theme
+        ;;
+    *)
+        # Switch to named preset
+        switch_preset "$1"
+        apply_theme
+        ;;
+esac

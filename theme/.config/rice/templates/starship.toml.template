@@ -1,0 +1,92 @@
+# Starship Prompt — Managed by themeswitch
+
+format = """
+[](bg:bg0)\
+$os\
+$username\
+[](bg:bg1 fg:bg0)\
+$directory\
+[](fg:bg1 bg:bg2)\
+$git_branch\
+$git_status\
+[](fg:bg2 bg:bg3)\
+$nodejs\
+$rust\
+$golang\
+$python\
+[](fg:bg3)\
+$line_break\
+$character"""
+
+palette = "rice"
+
+[palettes.rice]
+bg0 = "{{bg}}"
+bg1 = "{{surface}}"
+bg2 = "{{surface_light}}"
+bg3 = "{{overlay}}"
+accent = "{{accent}}"
+green = "{{green}}"
+cyan = "{{cyan}}"
+red = "{{red}}"
+text = "{{text}}"
+dim = "{{text_dim}}"
+
+[os]
+disabled = false
+style = "bg:bg0 fg:accent"
+
+[os.symbols]
+Arch = " "
+
+[username]
+show_always = false
+style_user = "bg:bg0 fg:accent"
+format = "[$user ]($style)"
+
+[directory]
+style = "bg:bg1 fg:accent"
+format = "[ $path ]($style)"
+truncation_length = 3
+truncation_symbol = ".../"
+
+[git_branch]
+symbol = " "
+style = "bg:bg2 fg:green"
+format = "[ $symbol$branch ]($style)"
+
+[git_status]
+style = "bg:bg2 fg:red"
+format = "[$all_status$ahead_behind ]($style)"
+
+[nodejs]
+symbol = " "
+style = "bg:bg3 fg:green"
+format = "[ $symbol$version ]($style)"
+
+[rust]
+symbol = " "
+style = "bg:bg3 fg:red"
+format = "[ $symbol$version ]($style)"
+
+[golang]
+symbol = " "
+style = "bg:bg3 fg:cyan"
+format = "[ $symbol$version ]($style)"
+
+[python]
+symbol = " "
+style = "bg:bg3 fg:cyan"
+format = "[ $symbol$version ]($style)"
+
+[character]
+success_symbol = "[](accent)"
+error_symbol = "[](red)"
+
+[line_break]
+disabled = false
+
+[cmd_duration]
+min_time = 2000
+format = "[ $duration]($style) "
+style = "dim"

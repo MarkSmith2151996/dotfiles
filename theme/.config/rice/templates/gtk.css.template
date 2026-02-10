@@ -1,0 +1,28 @@
+/* GTK color overrides — Managed by themeswitch */
+
+@define-color theme_bg_color {{bg}};
+@define-color theme_fg_color {{text}};
+@define-color theme_base_color {{surface}};
+@define-color theme_text_color {{text}};
+@define-color theme_selected_bg_color {{accent}};
+@define-color theme_selected_fg_color {{bg_dark}};
+@define-color insensitive_bg_color {{surface_light}};
+@define-color insensitive_fg_color {{text_dim}};
+@define-color theme_unfocused_bg_color {{bg}};
+@define-color theme_unfocused_fg_color {{text_dim}};
+@define-color borders {{border_inactive}};
+@define-color unfocused_borders {{border_inactive}};
+@define-color warning_color {{yellow}};
+@define-color error_color {{red}};
+@define-color success_color {{green}};
+@define-color accent_color {{accent}};
+@define-color accent_bg_color {{accent}};
+@define-color accent_fg_color {{bg_dark}};
+@define-color headerbar_bg_color {{surface}};
+@define-color headerbar_fg_color {{text}};
+@define-color card_bg_color {{surface}};
+@define-color card_fg_color {{text}};
+@define-color popover_bg_color {{surface_light}};
+@define-color popover_fg_color {{text}};
+@define-color view_bg_color {{bg}};
+@define-color view_fg_color {{text}};
